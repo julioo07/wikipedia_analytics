@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wikipedia Analytics Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .analytics-section {
+      margin-bottom: 2rem;
+      padding: 1.5rem;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .table-container {
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    .chart-container {
+      height: 300px;
+      margin-bottom: 2rem;
+    }
+  </style>
+</head>
+<body class="bg-light">
+  <div class="container py-4">
+    <h1 class="text-center mb-4">Panel de análisis de Wikipedia</h1>
+    
+    <div class="row mb-4">
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-body">
+            <h5 class="card-title">Buscar por palabra</h5>
+            <div class="input-group mb-3">
+              <input type="text" id="wordInput" class="form-control" placeholder="Ingrese una palabra">
+              <button class="btn btn-primary" onclick="buscarPalabra()">Buscar</button>
+            </div>
+            <div id="wordResults"></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-body">
+            <h5 class="card-title">Buscar por página</h5>
+            <div class="input-group mb-3">
+              <input type="text" id="urlInput" class="form-control" placeholder="Ingrese URL de Wikipedia">
+              <button class="btn btn-primary" onclick="buscarPagina()">Buscar</button>
+            </div>
+            <div id="pageResults"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn btn-primary mb-4" onclick="cargarTodosLosAnalisis()">Cargar Todos los Análisis</button>
+    
+    <div id="allAnalytics">
+      <!-- Aquí se cargarán todos los análisis -->
+    </div>
+  </div>
+
+  <script>
+    // Función para formatear números
+    function formatNumber(num) {
+      return num.toString().replace(/(\d)(?=(\d{3})+(?!\d))/g, '$1,');
+    }
+
+    // Función para crear gráficos
+    function createChart(ctx, data, label, backgroundColor) {
+      return new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: data.labels,
+          datasets: [{
+            label: label,
+            data: data.values,
+            backgroundColor: backgroundColor,
+            borderColor: backgroundColor,
+            borderWidth: 1
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true
+            }
+          }
+        }
+      });
+    }
+
+    // Cargar todos los análisis
+    async function cargarTodosLosAnalisis() {
+      try {
+        const response = await fetch('http://localhost:3000/api/analysis/all');
+        const data = await response.json();
+        
+        let html = `
+          <div class="row">
+            <!-- Sección de palabras -->
+            <div class="col-md-6">
+              <div class="analytics-section">
+                <h3><i class="bi bi-text-paragraph"></i> Top Palabras</h3>
+                <div class="chart-container">
+                  <canvas id="topWordsChart"></canvas>
+                </div>
+                <div class="table-container">
+                  <table class="table table-striped">
+                    <thead>
+                      <tr>
+                        <th>Palabra</th>
+                        <th>Conteo</th>
+                        <th>Página</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.wordStats.slice(0, 15).map(item => `
+                        <tr>
+                          <td>${item.word}</td>
+                          <td>${formatNumber(item.count)}</td>
+                          <td><a href="${item.url}" target="_blank" title="${item.title}">Ver página</a></td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sección de bigramas -->
+            <div class="col-md-6">
+              <div class="analytics-section">
+                <h3><i class="bi bi-text-left"></i> Top Bigramas</h3>
+                <div class="table-container">
+                  <table class="table table-striped">
+                    <thead>
+                      <tr>
+                        <th>Palabra 1</th>
+                        <th>Palabra 2</th>
+                        <th>Conteo</th>
+                        <th>Página</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.bigramStats.slice(0, 15).map(item => `
+                        <tr>
+                          <td>${item.word1}</td>
+                          <td>${item.word2}</td>
+                          <td>${formatNumber(item.count)}</td>
+                          <td><a href="${item.url}" target="_blank" title="${item.title}">Ver</a></td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row mt-4">
+            <!-- Sección de trigramas -->
+            <div class="col-md-6">
+              <div class="analytics-section">
+                <h3><i class="bi bi-text-center"></i> Top Trigramas</h3>
+                <div class="table-container">
+                  <table class="table table-striped">
+                    <thead>
+                      <tr>
+                        <th>Palabra 1</th>
+                        <th>Palabra 2</th>
+                        <th>Palabra 3</th>
+                        <th>Conteo</th>
+                        <th>Página</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.trigramStats.slice(0, 15).map(item => `
+                        <tr>
+                          <td>${item.word1}</td>
+                          <td>${item.word2}</td>
+                          <td>${item.word3}</td>
+                          <td>${formatNumber(item.count)}</td>
+                          <td><a href="${item.url}" target="_blank" title="${item.title}">Ver</a></td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sección de palabras únicas -->
+            <div class="col-md-6">
+              <div class="analytics-section">
+                <h3><i class="bi bi-star"></i> Páginas con más palabras únicas</h3>
+                <div class="chart-container">
+                  <canvas id="uniqueWordsChart"></canvas>
+                </div>
+                <div class="table-container">
+                  <table class="table table-striped">
+                    <thead>
+                      <tr>
+                        <th>Página</th>
+                        <th>Palabras únicas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.uniqueWords.slice(0, 10).map(item => `
+                        <tr>
+                          <td><a href="${item.url}" target="_blank">${item.title.substring(0, 50)}${item.title.length > 50 ? '...' : ''}</a></td>
+                          <td>${formatNumber(item.unique_word_count)}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="analytics-section mt-4">
+                <h3><i class="bi bi-diagram-3"></i> Grafo de Enlaces entre Páginas</h3>
+                <div class="mb-3">
+                </div>
+                <div id="networkGraph" style="height: 600px; border: 1px solid #eee; border-radius: 4px;"></div>
+              </div>
+
+        `;
+
+        document.getElementById('allAnalytics').innerHTML = html;
+
+        // Inicializar todos los gráficos
+        initializeCharts(data);
+        renderSampleGraph(data.graphData);
+
+      } catch (error) {
+        console.error('Error al cargar los análisis:', error);
+        document.getElementById('allAnalytics').innerHTML = `
+          <div class="alert alert-danger">
+            Error al cargar los análisis: ${error.message}
+          </div>
+        `;
+      }
+    }
+
+    // Función para inicializar todos los gráficos
+    function initializeCharts(data) {
+      // Gráfico de palabras principales
+      new Chart(
+        document.getElementById('topWordsChart').getContext('2d'),
+        {
+          type: 'bar',
+          data: {
+            labels: data.wordStats.slice(0, 10).map(item => item.word),
+            datasets: [{
+              label: 'Conteo de palabras',
+              data: data.wordStats.slice(0, 10).map(item => item.count),
+              backgroundColor: 'rgba(54, 162, 235, 0.6)'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true }
+            }
+          }
+        }
+      );
+
+      // Gráfico de palabras únicas
+      new Chart(
+        document.getElementById('uniqueWordsChart').getContext('2d'),
+        {
+          type: 'bar',
+          data: {
+            labels: data.uniqueWords.slice(0, 10).map(item => item.title.substring(0, 20) + '...'),
+            datasets: [{
+              label: 'Palabras únicas',
+              data: data.uniqueWords.slice(0, 10).map(item => item.unique_word_count),
+              backgroundColor: 'rgba(75, 192, 192, 0.6)'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true }
+            }
+          }
+        }
+      );
+
+      // Más gráficos según sea necesario...
+    }
+
+    
+    async function buscarPalabra() {
+      const word = document.getElementById('wordInput').value.trim();
+      try {
+        const res = await fetch(`http://localhost:3000/api/analysis/word?word=${encodeURIComponent(word)}`);
+        const data = await res.json();
+
+        if (!Array.isArray(data)) {
+          document.getElementById('wordResults').innerHTML = `<p style="color:red">⚠️ Error: ${data.error || 'No se pudieron obtener datos.'}</p>`;
+          return;
+        }
+
+        let html = "<table><tr><th>Palabra</th><th>URL</th><th>Conteo</th></tr>";
+        data.forEach(row => {
+          html += `<tr><td>${row.word}</td><td><a href="${row.url}" target="_blank">${row.url}</a></td><td>${row.count}</td></tr>`;
+        });
+        html += "</table>";
+        document.getElementById('wordResults').innerHTML = html;
+
+      } catch (err) {
+        document.getElementById('wordResults').innerHTML = `<p style="color:red">❌ Error al consultar el servidor.</p>`;
+        console.error(err);
+      }
+    }
+
+
+    // Función mejorada para buscar por página
+    async function buscarPagina() {
+      const url = document.getElementById('urlInput').value.trim();
+      
+      if (!url) {
+        document.getElementById('pageResults').innerHTML = `
+          <div class="alert alert-warning mt-3">Por favor ingrese una URL válida</div>
+        `;
+        return;
+      }
+
+      try {
+        document.getElementById('pageResults').innerHTML = `
+          <div class="text-center mt-3">
+            <div class="spinner-border text-primary" role="status">
+              <span class="visually-hidden">Cargando...</span>
+            </div>
+            <p>Cargando análisis de la página...</p>
+          </div>
+        `;
+
+        const res = await fetch(`http://localhost:3000/api/analysis/page?url=${encodeURIComponent(url)}`);
+        const data = await res.json();
+
+        if (!data.wordStats || data.wordStats.length === 0) {
+          document.getElementById('pageResults').innerHTML = `
+            <div class="alert alert-warning mt-3">No se encontraron datos para esta URL</div>
+          `;
+          return;
+        }
+
+        let html = `
+          <div class="mt-4">
+            <h4>Resumen de la página</h4>
+            <div class="row">
+              <div class="col-md-4">
+                <div class="card">
+                  <div class="card-body">
+                    <h5 class="card-title">Palabras únicas</h5>
+                    <p class="display-6">${data.uniqueWords.unique_word_count || 'N/A'}</p>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="card">
+                  <div class="card-body">
+                    <h5 class="card-title">Total enlaces</h5>
+                    <p class="display-6">${data.linkCount.link_count || 'N/A'}</p>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="card">
+                  <div class="card-body">
+                    <h5 class="card-title">Palabra más frecuente</h5>
+                    <p class="display-6">${data.frequentWord.word || 'N/A'} (${data.frequentWord.count || 'N/A'})</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <h4 class="mt-4">Distribución de palabras</h4>
+            <div class="chart-container">
+              <canvas id="pageWordChart"></canvas>
+            </div>
+
+            <div class="row mt-4">
+              <div class="col-md-6">
+                <h5>Top Palabras</h5>
+                <div class="table-container">
+                  <table class="table table-striped">
+                    <thead>
+                      <tr>
+                        <th>Palabra</th>
+                        <th>Conteo</th>
+                        <th>% del total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.wordStats.slice(0, 20).map(item => `
+                        <tr>
+                          <td>${item.word}</td>
+                          <td>${item.count}</td>
+                          <td>${((item.count / data.uniqueWords.unique_word_count) * 100).toFixed(2)}%</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="col-md-6">
+                <h5>Top Bigramas</h5>
+                <div class="table-container">
+                  <table class="table table-striped">
+                    <thead>
+                      <tr>
+                        <th>Palabra 1</th>
+                        <th>Palabra 2</th>
+                        <th>Conteo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.bigramStats.slice(0, 20).map(item => `
+                        <tr>
+                          <td>${item.word1}</td>
+                          <td>${item.word2}</td>
+                          <td>${item.count}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="row mt-4">
+              <div class="col-md-6">
+                <h5>Top Trigramas</h5>
+                <div class="table-container">
+                  <table class="table table-striped">
+                    <thead>
+                      <tr>
+                        <th>Palabra 1</th>
+                        <th>Palabra 2</th>
+                        <th>Palabra 3</th>
+                        <th>Conteo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.trigramStats.slice(0, 20).map(item => `
+                        <tr>
+                          <td>${item.word1}</td>
+                          <td>${item.word2}</td>
+                          <td>${item.word3}</td>
+                          <td>${item.count}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="col-md-6">
+                <h5 class="mt-4">Enlaces salientes</h5>
+                <div class="table-container">
+                  <table class="table table-striped">
+                    <thead>
+                      <tr>
+                        <th>Página destino</th>
+                        <th>Título</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.graphLinks.map(item => `
+                        <tr>
+                          <td><a href="${item.target_url}" target="_blank">${item.target_url.substring(0, 40)}${item.target_url.length > 40 ? '...' : ''}</a></td>
+                          <td>${item.target_title}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('pageResults').innerHTML = html;
+
+        // Crear gráfico de distribución de palabras
+        const wordData = {
+          labels: data.wordStats.slice(0, 10).map(item => item.word),
+          values: data.wordStats.slice(0, 10).map(item => item.count)
+        };
+
+        new Chart(
+          document.getElementById('pageWordChart').getContext('2d'),
+          {
+            type: 'pie',
+            data: {
+              labels: wordData.labels,
+              datasets: [{
+                data: wordData.values,
+                backgroundColor: [
+                  '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', 
+                  '#9966FF', '#FF9F40', '#8AC24A', '#F06292',
+                  '#7986CB', '#4DB6AC'
+                ]
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false
+            }
+          }
+        );
+
+      } catch (err) {
+        console.error('Error al buscar página:', err);
+        document.getElementById('pageResults').innerHTML = `
+          <div class="alert alert-danger mt-3">Error al cargar los datos: ${err.message}</div>
+        `;
+      }
+    }
+
+    // Variables globales para el grafo
+    let network = null;
+    let allNodes = null;
+    let allEdges = null;
+
+    function renderSampleGraph(graphData) {
+      // Tomar solo una muestra para mejor visualización inicial
+      const sampleNodes = {};
+      const sampleEdges = [];
+      
+      // Tomar las primeras 20 conexiones
+      const sampleConnections = graphData.slice(0, 20);
+      
+      sampleConnections.forEach(edge => {
+        // Nodo origen
+        sampleNodes[edge.source_url] = {
+          id: edge.source_url,
+          label: edge.source_title || edge.source_url.substring(0, 30),
+          title: edge.source_title ? `${edge.source_title}\n${edge.source_url}` : edge.source_url,
+          group: 'source'
+        };
+        
+        // Nodo destino (si existe)
+        if (edge.target_url) {
+          sampleNodes[edge.target_url] = {
+            id: edge.target_url,
+            label: edge.target_title || edge.target_url.substring(0, 30),
+            title: edge.target_title ? `${edge.target_title}\n${edge.target_url}` : edge.target_url,
+            group: 'target'
+          };
+          
+          // Conexión
+          sampleEdges.push({
+            from: edge.source_url,
+            to: edge.target_url,
+            arrows: 'to',
+            title: `Enlace desde ${edge.source_title || edge.source_url}`
+          });
+        }
+      });
+      
+      // Convertir a arrays
+      const nodes = new vis.DataSet(Object.values(sampleNodes));
+      const edges = new vis.DataSet(sampleEdges);
+      
+      renderGraph(nodes, edges);
+    }
+
+    function renderFullGraph(graphData) {
+      const nodesMap = {};
+      const edges = [];
+      
+      graphData.forEach(edge => {
+        // Nodo origen
+        nodesMap[edge.source_url] = {
+          id: edge.source_url,
+          label: edge.source_title || edge.source_url.substring(0, 30),
+          title: edge.source_title ? `${edge.source_title}\n${edge.source_url}` : edge.source_url,
+          group: 'source'
+        };
+        
+        // Nodo destino (si existe)
+        if (edge.target_url) {
+          nodesMap[edge.target_url] = {
+            id: edge.target_url,
+            label: edge.target_title || edge.target_url.substring(0, 30),
+            title: edge.target_title ? `${edge.target_title}\n${edge.target_url}` : edge.target_url,
+            group: 'target'
+          };
+          
+          // Conexión
+          edges.push({
+            from: edge.source_url,
+            to: edge.target_url,
+            arrows: 'to',
+            title: `Enlace desde ${edge.source_title || edge.source_url}`
+          });
+        }
+      });
+      
+      const nodes = new vis.DataSet(Object.values(nodesMap));
+      renderGraph(nodes, new vis.DataSet(edges));
+    }
+
+    function renderGraph(nodes, edges) {
+      const container = document.getElementById('networkGraph');
+      const data = {
+        nodes: nodes,
+        edges: edges
+      };
+      
+      const options = {
+        nodes: {
+          shape: 'dot',
+          size: 16,
+          font: {
+            size: 12,
+            strokeWidth: 7,
+            strokeColor: 'rgba(255,255,255,0.7)'
+          },
+          borderWidth: 2
+        },
+        edges: {
+          width: 1,
+          smooth: {
+            type: 'continuous'
+          }
+        },
+        physics: {
+          barnesHut: {
+            gravitationalConstant: -2000,
+            centralGravity: 0.3,
+            springLength: 200
+          },
+          minVelocity: 0.75
+        },
+        groups: {
+          source: {
+            color: {
+              background: '#4A89DC',
+              border: '#3B7DDD'
+            }
+          },
+          target: {
+            color: {
+              background: '#DA4453',
+              border: '#BC243C'
+            }
+          }
+        },
+        interaction: {
+          tooltipDelay: 200,
+          hideEdgesOnDrag: true
+        }
+      };
+      
+      // Destruir el grafo anterior si existe
+      if (network) {
+        network.destroy();
+      }
+      
+      network = new vis.Network(container, data, options);
+      
+      // Guardar referencias para filtros
+      allNodes = nodes;
+      allEdges = edges;
+    }
+
+
+    // Cargar datos al iniciar
+    document.addEventListener('DOMContentLoaded', cargarTodosLosAnalisis);
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.js"></script>
+</body>
+</html>
