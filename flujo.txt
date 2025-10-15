@@ -1,0 +1,32 @@
+# pip install beautifulsoup4 requests tenacity hdfs nltk python-dotenv
+
+# 1. Reconstruir los servicios
+docker-compose down -v
+docker-compose up -d
+
+# 2. Ejecutar el crawler
+docker-compose run --rm webcrawler python crawler.py
+
+# 3. Verificar datos en HDFS
+docker exec namenode hdfs dfs -ls /data
+
+# 4. Verificar conexión con mariadb (si hace falta)
+docker-compose exec spark bash
+pip install pymysql
+exit
+docker-compose exec spark python3 /opt/scripts/mysql_test.py
+
+# 5. Ejecutar análisis Spark
+docker-compose exec spark spark-submit /opt/scripts/spark_analysis.py  
+
+# 6. Verificar resultados
+docker exec mariadb mysql -u root -p12345 wikipedia -e "SHOW TABLES;"
+docker exec mariadb mysql -u root -ppassword wikipedia -e "SHOW TABLES;"
+
+# 7. Interfaz
+cd web/backend
+node app.js
+
+Instalaciones
+npm install 
+npm install cors  

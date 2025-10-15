@@ -1,0 +1,96 @@
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    restart: always
+    ports:
+      - 9871:9870
+      - 9001:9000
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+      - ./spark_analisis/data:/data
+    environment:
+      - CLUSTER_NAME=test
+      - INIT_NAMENODE=yes # Añade esto para formateo automático
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    restart: always
+    volumes:
+      - hadoop_datanode:/hadoop/dfs/data
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+      CLUSTER_NAME: test # Añade esto para consistencia
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      namenode:
+        condition: service_started
+    networks:
+      - hadoop-net
+
+  spark:
+    image: bitnami/spark:3.4
+    container_name: spark
+    volumes:
+      - ./spark_analisis/scripts:/opt/scripts
+      - ./mysql-connector-java-8.0.25.jar:/opt/bitnami/spark/jars/mysql-connector-java-8.0.25.jar
+    ports:
+      - 4040:4040
+    environment:
+      - SPARK_MODE=master
+      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+    command: >
+      bash -c "
+      while ! nc -z namenode 9000; do sleep 1; done &&
+      mkdir -p /opt/scripts &&
+      chmod +x /opt/scripts/spark_analysis.py &&
+      /opt/bitnami/scripts/spark/run.sh &&
+      sleep infinity"
+    depends_on:
+      - namenode
+    networks:
+      - hadoop-net  
+
+  mariadb:
+    image: mariadb:10.6
+    container_name: mariadb
+    restart: always
+    ports:
+      - 3307:3306
+    environment:
+      MARIADB_ROOT_PASSWORD: password
+      MARIADB_DATABASE: wikipedia
+      MYSQL_ROOT_PASSWORD: password
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql # Añade esta línea
+    networks:
+      - hadoop-net
+
+  webcrawler:
+    build:
+      context: ./Python_webcrawler
+    depends_on:
+      - namenode
+    volumes:
+      - ./Python_webcrawler:/app
+      - ./spark_analisis/data:/data
+    environment:
+      - HDFS_URL=http://namenode:9870 # Mantén esto igual que en tu versión funcional
+    networks:
+      - hadoop-net # Pero usa la misma red que los demás
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode:
+  mariadb_data:
+
+networks:
+  hadoop-net:
+    driver: bridge
